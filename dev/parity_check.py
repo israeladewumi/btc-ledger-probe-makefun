@@ -66,7 +66,7 @@ def research_lines(steps, params):
 
 def shipped_lines(steps, overrides=None):
     feed = pm.Feed(overrides)
-    return [render(feed.on_line(a, t, o, h, l, c))
+    return [render(feed.feed_line(a, t, o, h, l, c))
             for step in steps for (a, t, o, h, l, c) in step], feed
 
 

@@ -32,7 +32,7 @@ position is banked once it is 1.5% ahead, because banked profit can
 no longer be handed back into the drawdown the score taxes. Exits
 are volatility-scaled trailing and entry stops (1.8% floor), a shock
 exit armed only while a position is losing, trend-flip and fade
-exits, a 120-step time exit, flattening at step 287 (the last step
+exits, a 120-step time exit, a flatten at step 287 (the final step
 whose sell can still fill), and a drawdown governor with a 1.5%
 brake that shrinks and then halts trading as losses deepen.
 
@@ -94,7 +94,9 @@ CFG = dict(
     asset_mult={"ETH": 1.0, "SOL": 0.0, "RAY": 0.0},
     size_cap=70,
     exposure_cap=0.90,
-    gov_tiers=((0.01, 1.0), (0.02, 0.7), (0.03, 0.45)),
+    gov_steps=((0.01, 1.0),
+               (0.02, 0.7),
+               (0.03, 0.45)),
     # exits
     stop_k=5.0,
     stop_lo=0.018,
@@ -145,8 +147,8 @@ CFG = dict(
 )
 
 
-def _marked(qty, price):
-    return qty * price // PBTC
+def _marked(amount, px):
+    return amount * px // PBTC
 
 
 def _net_of_fee(x):
@@ -238,7 +240,7 @@ class Strategy:
     def gov_factor(self, dd):
         cfg = self.cfg
         factor = 1.0
-        for thresh, mult in cfg["gov_tiers"]:
+        for thresh, mult in cfg["gov_steps"]:
             if dd >= thresh:
                 factor = mult
         if dd >= cfg["brake_dd"]:
@@ -281,8 +283,14 @@ class Strategy:
             raw *= cfg["qual_mult"]
         raw *= self.gov_factor(dd)
         size = int(raw)
-        size = max(20, min(size, cfg["size_cap"]))
-        size = min(size, room_pct, cash_pct)
+        if size > cfg["size_cap"]:
+            size = cfg["size_cap"]
+        if size < 20:
+            size = 20
+        if room_pct < size:
+            size = room_pct
+        if cash_pct < size:
+            size = cash_pct
         return size if size >= 20 else None
 
     def shock_hit(self, snap, gain):
@@ -343,23 +351,20 @@ class Strategy:
                     vols[a] = s["vol"]
             if vols:
                 forced = step >= cfg["fb_force"]
-                if not forced:
-                    dipping = {a: v for a, v in vols.items()
-                               if snaps[a]["r1"] < cfg["fb_dip"]}
-                    quiet = min(dipping, key=dipping.get) if dipping else None
-                    if (quiet is not None and asset == quiet
-                            and vols[quiet] <= cfg["fb_vol_cap"]):
-                        self.fb_state = 1
-                        self.fb_bought_step = step
-                        return ("buy", 20, "fallback")
-                else:
-                    quiet = min(vols, key=vols.get)
-                    if (asset == quiet
-                            and (snap["r1"] < cfg["fb_dip"] or forced)
-                            and (vols[quiet] <= cfg["fb_vol_cap"] or forced)):
-                        self.fb_state = 1
-                        self.fb_bought_step = step
-                        return ("buy", 20, "fallback")
+                quiet = None
+                for a in ASSETS:
+                    if a not in vols:
+                        continue
+                    if not forced and snaps[a]["r1"] >= cfg["fb_dip"]:
+                        continue
+                    if quiet is None or vols[a] < vols[quiet]:
+                        quiet = a
+                if quiet is not None and asset == quiet and (
+                    forced or vols[quiet] <= cfg["fb_vol_cap"]
+                ):
+                    self.fb_state = 1
+                    self.fb_bought_step = step
+                    return ("buy", 20, "fallback")
 
         if self.entries >= cfg["max_entries"]:
             return ("hold",)
@@ -499,24 +504,24 @@ class Strategy:
         # Rotation: hand the slot to a clearly stronger trend when
         # this one is fading.
         if cfg["rot_on"] and snap["z"] is not None:
-            best_a, best_z = None, None
+            rival, rival_z = None, None
             for a in ASSETS:
                 if a == asset:
                     continue
                 s = snaps.get(a)
                 if s is not None and s["z"] is not None:
-                    if best_z is None or s["z"] > best_z:
-                        best_a, best_z = a, s["z"]
+                    if rival_z is None or s["z"] > rival_z:
+                        rival, rival_z = a, s["z"]
             faded = (snap["ts"] is not None and snap["ts"] < cfg["ts_floor"]) or (
                 snap["r8"] is not None and snap["r8"] < 0
             )
             if (
-                best_a is not None and best_z >= cfg["z_floor"]
-                and best_z >= snap["z"] + cfg["rot_margin"] and faded
-                and not port["holding"][best_a]
-                and self.asset_mult(best_a) > 0
+                rival is not None and rival_z >= cfg["z_floor"]
+                and rival_z >= snap["z"] + cfg["rot_margin"] and faded
+                and not port["holding"][rival]
+                and self.asset_mult(rival) > 0
             ):
-                self.rot_asset = best_a
+                self.rot_asset = rival
                 self.rot_until = step + 4
                 return bail("rotation", snap["z"])
 
@@ -627,8 +632,9 @@ class Feed:
     def equity(self):
         total = self.cash
         for a in ASSETS:
-            if a in self.latest and self.qty[a]:
-                total += _marked(self.qty[a], self.latest[a])
+            held = self.qty[a]
+            if held and a in self.latest:
+                total += _marked(held, self.latest[a])
         return total
 
     def _settle(self, asset, open_px):
@@ -664,9 +670,12 @@ class Feed:
         logc = self.log_closes[asset]
         rets = self.returns[asset]
         s = len(logc) - 1
+        now = logc[s]
 
-        def lag(k):
-            return logc[s] - logc[s - k] if s >= k else None
+        def back(k):
+            if s < k:
+                return None
+            return now - logc[s - k]
 
         vol = None
         er = None
@@ -676,9 +685,8 @@ class Feed:
             var = math.fsum((x - mean) * (x - mean) for x in window) / 48.0
             vol = math.sqrt(var) if var > 0 else 0.0
             path = math.fsum(abs(x) for x in window)
-            r48 = lag(48)
-            er = abs(r48) / path if path > 0 else None
-        r48, r8 = lag(48), lag(8)
+            er = abs(back(48)) / path if path > 0 else None
+        r48, r8 = back(48), back(8)
         ts = None
         z = None
         if vol:
@@ -688,12 +696,12 @@ class Feed:
         return {
             "px": close_int / PBTC,
             "r1": rets[s] if s >= 1 else 0.0,
-            "r4": lag(4), "r8": r8, "r48": r48,
+            "r4": back(4), "r8": r8, "r48": r48,
             "vol": vol, "er": er, "ts": ts, "z": z,
             "up": self.ema_fast[asset] > self.ema_slow[asset],
         }
 
-    def on_line(self, asset, t, o, h, l, c):
+    def feed_line(self, asset, t, o, h, l, c):
         if self.cur_t is None or t != self.cur_t:
             if self.cur_t is not None:
                 self.strategy.note_step_equity(self.last_equity / PBTC)
@@ -718,10 +726,10 @@ class Feed:
         self.snaps[asset] = snap
         equity_now = self.equity()
         self.last_equity = equity_now
-        invested = sum(
-            _marked(self.qty[a], self.latest[a])
-            for a in ASSETS if a in self.latest and self.qty[a]
-        )
+        invested = 0
+        for a in ASSETS:
+            if self.qty[a] and a in self.latest:
+                invested += _marked(self.qty[a], self.latest[a])
         queued_spend = sum(
             q[1] for q in self.queued.values() if q and q[0] == "buy"
         )
@@ -786,29 +794,31 @@ def parse_candle(line):
     return asset, t, o, h, l, c
 
 
+HOLD_LINE = '{"action":"hold"}\n'
+
+
+def _emit(out, action):
+    if action[0] == "hold":
+        out.write(HOLD_LINE)
+    else:
+        payload = {"action": action[0], "pct": int(action[1])}
+        out.write(json.dumps(payload, separators=(",", ":")) + "\n")
+    out.flush()
+
+
 def main():
     feed = Feed()
     out = sys.stdout
     for line in sys.stdin:
-        if not line.strip():
-            out.write('{"action":"hold"}\n')
-            out.flush()
-            continue
-        candle = parse_candle(line)
+        candle = parse_candle(line) if line.strip() else None
         if candle is None:
-            out.write('{"action":"hold"}\n')
-            out.flush()
+            _emit(out, ("hold",))
             continue
         try:
-            action = feed.on_line(*candle)
+            action = feed.feed_line(*candle)
         except Exception:
             action = ("hold",)
-        if action[0] == "hold":
-            out.write('{"action":"hold"}\n')
-        else:
-            out.write(json.dumps({"action": action[0], "pct": int(action[1])},
-                                 separators=(",", ":")) + "\n")
-        out.flush()
+        _emit(out, action)
 
 
 if __name__ == "__main__":

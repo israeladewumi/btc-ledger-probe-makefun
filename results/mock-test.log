@@ -1,5 +1,5 @@
 practice steps: 288 lines: 864
-determinism: byte-identical across two runs (runtime 1.48s)
+determinism: byte-identical across two runs (runtime 0.49s)
 practice: score=1013067153792 F=1.025856 maxDD=1.2467% trades=5
 parity: subprocess score == research bot score (1013067153792)
 edge (malformed line): answered hold, stayed in lockstep
