@@ -1,0 +1,7 @@
+practice subprocess: score=1013067153792 trades=5
+practice: subprocess lines == ExactCoreBot(CHAL+probe25) lines; exact integer score parity PASS
+probe-off practice: score=1013067153792 trades=5
+probe-off: reproduces v5.1 practice score 1,013,067,153,792; lines == ExactCoreBot(CHAL)
+walk-forward line parity (probe on): 475/475 windows identical; probe fired in 31 windows
+probe-off line parity: 60/60 tune windows identical
+ALL PARITY CHECKS PASS (elapsed 152.6s)

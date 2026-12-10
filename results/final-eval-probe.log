@@ -1,0 +1,27 @@
+=== practice (dev) exact, shipped mains as subprocesses ===
+probe: score=1013067153792 F=1.025856 dd=1.2467% trades=5
+v5.1: score=1013067153792 F=1.025856 dd=1.2467% trades=5
+probe parity: ExactCoreBot(CHAL+probe25) score=1013067153792 probe_entries=0 fills=[(102, 'ETH', 'buy', 'fallback'), (103, 'ETH', 'sell', 'fallback'), (243, 'ETH', 'buy', 'trend'), (246, 'ETH', 'buy', 'trend'), (253, 'ETH', 'sell', 'scale_out')]
+probe parity PASS
+v5.1 reference parity PASS (1,013,067,153,792)
+=== exact walk-forward (ExactCoreBot) ===
+fold0     n=59 v5.1 mean=0.997537 P102=0.0000 probes=0 | probe25 mean=0.996927 P102=0.0000 probes=4 | probe35 mean=0.996796 P102=0.0000 probes=4 | 
+fold1     n=59 v5.1 mean=0.997638 P102=0.0000 probes=0 | probe25 mean=0.997630 P102=0.0000 probes=3 | probe35 mean=0.997655 P102=0.0000 probes=3 | 
+fold2     n=60 v5.1 mean=0.998411 P102=0.0167 probes=0 | probe25 mean=0.998046 P102=0.0167 probes=8 | probe35 mean=0.998091 P102=0.0167 probes=8 | 
+fold3     n=59 v5.1 mean=0.997683 P102=0.0000 probes=0 | probe25 mean=0.997200 P102=0.0169 probes=8 | probe35 mean=0.997175 P102=0.0169 probes=8 | 
+fresh72   n=119 v5.1 mean=0.997566 P102=0.0000 probes=0 | probe25 mean=0.997365 P102=0.0000 probes=2 | probe35 mean=0.997373 P102=0.0000 probes=2 | 
+fresh216  n=119 v5.1 mean=0.997645 P102=0.0000 probes=0 | probe25 mean=0.996960 P102=0.0000 probes=6 | probe35 mean=0.996814 P102=0.0000 probes=6 | 
+--- tune0-3 (n=237) ---
+v5.1: mean=0.997820 med=0.997654 P102=0.0042 (1/237) P105=0.0042
+probe25: mean=0.997453 med=0.997621 P102=0.0084 (2/237) P105=0.0042
+probe35: mean=0.997432 med=0.997604 P102=0.0084 (2/237) P105=0.0042
+probe25 - v5.1: mean=-0.000366 med=+0.000000 win=0.030 ties=214 boot95=[-0.000924,+0.000135] P(diff>0)=0.073
+probe35 - v5.1: mean=-0.000388 med=+0.000000 win=0.030 ties=214 boot95=[-0.000987,+0.000170] P(diff>0)=0.089
+--- fresh72+216 (n=238) ---
+v5.1: mean=0.997606 med=0.997702 P102=0.0000 (0/238) P105=0.0000
+probe25: mean=0.997163 med=0.997682 P102=0.0000 (0/238) P105=0.0000
+probe35: mean=0.997094 med=0.997682 P102=0.0000 (0/238) P105=0.0000
+probe25 - v5.1: mean=-0.000443 med=+0.000000 win=0.004 ties=230 boot95=[-0.000860,-0.000128] P(diff>0)=0.001
+probe35 - v5.1: mean=-0.000512 med=+0.000000 win=0.004 ties=230 boot95=[-0.000993,-0.000145] P(diff>0)=0.001
+wrote /home/hatch/workspace/makefun/btc-ledger-probe/results/final-eval-probe.csv
+elapsed 891.8s
