@@ -1,0 +1,9 @@
+practice steps: 288 lines: 864
+determinism: byte-identical across two runs (runtime 1.48s)
+practice: score=1013067153792 F=1.025856 maxDD=1.2467% trades=5
+parity: subprocess score == research bot score (1013067153792)
+edge (malformed line): answered hold, stayed in lockstep
+edge (blank line): answered hold, stayed in lockstep
+missing-candle: dropped line 306 (ETH fill candle); score=1013403206041 trades=5
+truncated stream: 100 outputs, clean exit
+ALL MOCK TESTS PASS
